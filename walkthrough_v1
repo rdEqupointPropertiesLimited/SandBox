@@ -1,0 +1,227 @@
+# TRA VFD Sandbox — System Walkthrough
+
+## What Is This System?
+
+The TRA VFD Sandbox is a **local server that pretends to be TRA**. When a VFD billing system (running on another PC on your network) sends registration requests, receipts, or Z-reports — instead of going to the real TRA servers, they come to YOUR sandbox. The sandbox:
+
+- Accepts the requests in the exact same XML format TRA expects
+- Validates digital signatures just like TRA would
+- Stores everything in a local PostgreSQL database
+- Returns proper XML/JSON responses so the VFD system thinks it's talking to TRA
+- Gives you a beautiful web dashboard to see everything happening in real-time
+
+---
+
+## Who Uses This System?
+
+### 1. The Admin (You)
+You open the React dashboard in your browser. From here you:
+- Create VFD "machines" (virtual fiscal devices)
+- Download the PFX certificate and credentials file for each machine
+- Hand those files to the VFD operator
+- Monitor all incoming registrations, receipts, and Z-reports
+- Control VFD commands (activate, block, force re-registration)
+
+### 2. The VFD Operator (Another PC)
+The VFD billing system on another PC is configured to point to your sandbox IP (e.g. `http://192.168.1.100:3000`) instead of `https://vfd.tra.go.tz`. It uses the PFX file and credentials you provided to:
+- Register the virtual fiscal device
+- Request authentication tokens
+- Post receipts/invoices after each sale
+- Post daily Z-reports at end of business
+
+---
+
+## The Dashboard — Page by Page
+
+### 🏠 Dashboard Home
+The landing page shows a high-level overview:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  TRA VFD Sandbox                              Admin  ▾  │
+├─────────┬───────────────────────────────────────────────┤
+│         │                                               │
+│ 📊 Home │   ┌──────────┐ ┌──────────┐ ┌──────────┐     │
+│ 🖥 Machines   │ Machines │ │ Receipts │ │ Z-Reports│     │
+│ 📋 Receipts   │    4     │ │   127    │ │    12    │     │
+│ 📄 Z-Reports  └──────────┘ └──────────┘ └──────────┘     │
+│ 🔍 Verify │                                              │
+│         │   Recent Activity                              │
+│         │   ─────────────────────────────                │
+│         │   ✅ Receipt #31281 from TIN 138922421         │
+│         │   ✅ Z-Report 20260428 from TIN 138922421      │
+│         │   🔑 Token issued to 10TZ101335                │
+│         │   📝 Machine 10TZ151545 registered             │
+│         │                                                │
+└─────────┴────────────────────────────────────────────────┘
+```
+
+---
+
+### 🖥 Machines Page
+This is where you **create and manage VFD machines**.
+
+**Machine List View:**
+A table showing all provisioned machines:
+
+| Serial | Taxpayer Name | TIN | Region | Status | Actions |
+|---|---|---|---|---|---|
+| 10TZ151545 | SOLANA PHILBERT NYONI | 126908350 | MBEYA | ✅ REGISTERED | View / Download |
+| 10TZ101335 | GMTECH CONSULT LIMITED | 138922421 | Tegeta | ✅ REGISTERED | View / Download |
+| 10TZ333374 | JUMA HASSAN | 222222222 | Kinondoni | 🟡 READY | View / Download |
+
+**"Create Machine" Button** opens a form:
+```
+┌─ Create New VFD Machine ──────────────────────────────┐
+│                                                        │
+│  Taxpayer Name:     [SOLANA PHILBERT NYONI          ]  │
+│  TIN:               [126908350                      ]  │
+│  VRN:               [NOT REGISTERED                 ]  │
+│  Mobile:            [255755999110                    ]  │
+│  Address:           [71200                           ]  │
+│  Street:            [SINZA A                         ]  │
+│  City:              [Dar es Salaam                   ]  │
+│  Tax Region:        [Kinondoni                       ]  │
+│  Tax Office:        [Tax Office Kinondoni            ]  │
+│  Supplier Name:     [GMTECH CONSULT LIMITED          ]  │
+│  Supplier TIN:      [138922421                       ]  │
+│  VFD Type:          [VFDNormal ▾]                      │
+│  Serial:            [10TZ151545                      ]  │
+│                                                        │
+│  Tax Codes:                                            │
+│  CODEA (Standard):  [18]  CODEB (Special):  [0 ]      │
+│  CODEC (Zero):      [0 ]  CODED (Relief):   [0 ]      │
+│                                                        │
+│           [ Cancel ]  [ Create Machine ]               │
+└────────────────────────────────────────────────────────┘
+```
+
+When you click "Create Machine":
+1. Backend generates an RSA key pair
+2. Creates an X.509 certificate with the serial as subject
+3. Packages it into a `.pfx` file protected by an auto-generated password
+4. Saves everything to the database
+5. Returns the machine with download links
+
+---
+
+### 🖥 Machine Detail Page
+After clicking "View" on a machine, you see the detail page **matching the layout from your reference image (machine.jpeg)**:
+
+```
+┌─ Basic Information ─────────────┐  ┌─ Credentials ──────────────────┐
+│                                 │  │                                │
+│  TIN            VRN             │  │  USERNAME                      │
+│  138922421      40040352Z       │  │  bababddf8490lsix       [Copy] │
+│                                 │  │                                │
+│  REGISTRATION ID  SERIAL NUMBER │  │  PASSWORD                      │
+│  TZ01000711422    10TZ101335    │  │  ••••••••                [Copy] │
+│                                 │  │                                │
+└─────────────────────────────────┘  └────────────────────────────────┘
+
+┌─ Certificate ───────────────────┐  ┌─ System Information ───────────┐
+│                                 │  │                                │
+│  CERTIFICATE FILE               │  │  UIN           ROUTING KEY     │
+│  10TZ101335.pfx    [Download]   │  │  09VFDNORMAL-… vfdrct          │
+│                                 │  │                                │
+│  CERTIFICATE KEY                │  │  GC             DC             │
+│  10TZ101335...           [Copy] │  │  31284          3              │
+│                                 │  │                                │
+└─────────────────────────────────┘  └────────────────────────────────┘
+
+┌─ Access Token ──────────────────┐  ┌─ Registration Status ──────────┐
+│                                 │  │                                │
+│  TOKEN        [Refresh Token]   │  │  COMMAND STATUS                │
+│  eyJhbGci...             [Copy] │  │  ✅ ACTIVATED   Code: 7        │
+│                                 │  │                                │
+│  REQUESTED        EXPIRES IN    │  │  LAST DC RESET                 │
+│  Apr 28, 2026     24 hours      │  │  Apr 15, 2026, 01:55 PM       │
+│  02:30 PM                       │  │                                │
+│                                 │  │  RECEIPT CODE    TOKEN PATH    │
+│                                 │  │  F9103B          vfdtoken      │
+└─────────────────────────────────┘  └────────────────────────────────┘
+
+┌─ VFD Command Control ──────────────────────────────────┐
+│                                                         │
+│  Set Command:  [ACTIVATED ▾]  Message: [________]       │
+│                              [ Apply Command ]          │
+│                                                         │
+│  ⚡ ACTIVATED (7) — Device active, token granted        │
+│  🚫 BLOCKED (8) — Block with custom message             │
+│  🔄 RE-REGISTER (18) — Force re-registration            │
+└─────────────────────────────────────────────────────────┘
+
+[Download PFX]  [Download Credentials]
+```
+
+---
+
+### 📋 Receipts Page
+Shows all receipts posted by all VFD systems:
+
+```
+┌─ Receipts ──────────────────────────────────────────────┐
+│  🔍 Search: [TIN or RCTVNUM...] Date: [from] → [to]    │
+│                                                         │
+│  # │ RCTNUM │ Date       │ TIN       │ Amount    │ ✓   │
+│  ──┼────────┼────────────┼───────────┼───────────┼──── │
+│  1 │ 31281  │ 2026-04-29 │ 138922421 │ 90,000.00 │ ✅  │
+│  2 │ 31280  │ 2026-04-29 │ 138922421 │ 45,000.00 │ ✅  │
+│  3 │ 31279  │ 2026-04-28 │ 126908350 │ 12,500.00 │ ✅  │
+│                                                         │
+│  ◀ 1 2 3 ... 10 ▶                                      │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Click a receipt** to see full details:
+- Header info (date, time, TIN, REGID, serial, customer info)
+- Items table (ID, description, quantity, tax code, amount)
+- Payment breakdown (CASH, CHEQUE, CCARD, EMONEY, INVOICE)
+- VAT totals (per rate: A, B, C, D, E)
+- Raw XML viewer (the complete `<EFDMS>...<EFDMSSIGNATURE>...</EFDMS>` payload)
+
+---
+
+### 📄 Z-Reports Page
+Shows all daily Z-reports:
+
+```
+┌─ Z-Reports ─────────────────────────────────────────────┐
+│                                                          │
+│  ZNUM     │ Date       │ TIN       │ Daily Total │ GC   │
+│  ─────────┼────────────┼───────────┼─────────────┼───── │
+│  20260429 │ 2026-04-29 │ 138922421 │ 1,589,990   │ 36   │
+│  20260428 │ 2026-04-28 │ 138922421 │ 2,143,250   │ 34   │
+│  20260427 │ 2026-04-27 │ 126908350 │   450,000   │ 12   │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+**Click a Z-report** to see:
+- Totals (daily total, gross cumulative, discounts, fiscal/non-fiscal tickets)
+- VAT breakdown per rate
+- Payment breakdown by type
+- Raw XML viewer
+
+---
+
+### 🔍 Verification Page
+Simple lookup — enter an RCTVNUM to verify a receipt exists:
+
+```
+┌─ Receipt Verification ──────────────────────────────────┐
+│                                                          │
+│  Enter RCTVNUM: [F9103B31281    ]  [ Verify ]            │
+│                                                          │
+│  ┌─ Receipt Found ✅ ────────────────────────────────┐   │
+│  │  Receipt #31281                                    │   │
+│  │  Date: 2026-04-29  Time: 05:16:26                 │   │
+│  │  Taxpayer: GMTECH CONSULT LIMITED (138922421)      │   │
+│  │  Customer: GLORIA                                  │   │
+│  │  Amount: TZS 90,000.00                             │   │
+│  │  Items: karanga (1x)                               │   │
+│  └────────────────────────────────────────────────────┘   │
+└──────────────────────────────────────────────────────────┘
+```
+
+This is also exposed as a public HTML page at `GET /efdmsRctVerify/{RCTVNUM}_{TIME}` matching the TRA verification URL format (e.g. `/efdmsRctVerify/F9103B31281_051626`).

@@ -16,22 +16,17 @@ frontend/.env
 # Sensitive files
 *.pfx
 SOLANA.txt
-*.pdf
-*.jpeg
-*.docx
-receiptController.txt
-receiptService.txt
-zreportController.txt
-zreportService.txt
 
 # OS metadata
 .DS_Store
 Thumbs.db
 
-# Gemini/Antigravity artifacts
-.gemini/
-scratch/
-implementation_plan_v1
-walkthrough_Stress Test
-walkthrough_v1
-workflow_v1
+# Temporary code backups (use .ts/.js instead)
+receiptController.txt
+receiptService.txt
+zreportController.txt
+zreportService.txt
+
+# Gemini/Antigravity artifacts (Optional: keep these for project history)
+#.gemini/
+#scratch/

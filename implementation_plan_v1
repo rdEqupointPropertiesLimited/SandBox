@@ -1,0 +1,282 @@
+# TRA VFD Sandbox — Implementation Plan (v4 Final)
+
+## Goal
+Build a local TRA emulator ("Sandbox") that external VFD billing systems on the LAN connect to for integration testing. The sandbox:
+- Provisions VFD machines (generates PFX certificates + credential files)
+- Exposes all 6 TRA endpoints with exact XML/JSON response formats
+- Validates RSA-SHA1 digital signatures on incoming requests
+- Signs all outgoing responses with its own private key
+- Stores all fiscal data in PostgreSQL
+- Provides a React dashboard for administration and inspection
+
+---
+
+## Tech Stack
+| Component | Technology |
+|---|---|
+| Backend | Nest.js (TypeScript) |
+| Database | PostgreSQL (`postgresql://postgres:Equ@2026@localhost:5432/tra_sandbox`) |
+| ORM | Prisma |
+| Crypto | `node-forge` (PFX generation, RSA-SHA1 signing/verification) |
+| XML | `fast-xml-parser` (parse & build XML) |
+| Frontend | Vite + React + TypeScript |
+
+---
+
+## XML Envelope Format (All Messages)
+
+### Incoming (from VFD → Sandbox)
+```xml
+<?xml version="1.0"?>
+<EFDMS>
+  <!-- Body: <REGDATA>, <RCT>, or <ZREPORT> -->
+  <EFDMSSIGNATURE>base64-encoded-SHA1withRSA-signature-of-body</EFDMSSIGNATURE>
+</EFDMS>
+```
+
+### Outgoing (from Sandbox → VFD)
+```xml
+<?xml version="1.0"?>
+<EFDMS>
+  <!-- Response body: <EFDMSRESP>, <RCTACK>, or <ZACK> -->
+  <EFDMSSIGNATURE>base64-encoded-SHA1withRSA-signature-of-body</EFDMSSIGNATURE>
+</EFDMS>
+```
+
+The sandbox extracts the body section, verifies the incoming `<EFDMSSIGNATURE>` using the VFD's public key (from stored PFX), then signs its response body with its own private key.
+
+---
+
+## Exact Response Formats
+
+### Registration Response (`POST /api/vfdregreq`)
+```xml
+<?xml version="1.0"?>
+<EFDMS>
+  <EFDMSRESP>
+    <ACKCODE>0</ACKCODE>
+    <ACKMSG>Registration Successful</ACKMSG>
+    <REGID>TZ01225591</REGID>
+    <SERIAL>10TZ333374</SERIAL>
+    <UIN>09VFDWEBAPI-123456789222222220TZ333374</UIN>
+    <TIN>222222222</TIN>
+    <VRN>NOT REGISTERED</VRN>
+    <MOBILE>255755999110</MOBILE>
+    <ADDRESS>71200</ADDRESS>
+    <STREET>SINZA A</STREET>
+    <CITY>Dar es Salaam</CITY>
+    <COUNTRY>TANZANIA</COUNTRY>
+    <NAME>JUMA HASSAN</NAME>
+    <RECEIPTCODE>VP3E9L</RECEIPTCODE>
+    <REGION>Kinondoni</REGION>
+    <ROUTINGKEY>vfdrct</ROUTINGKEY>
+    <GC>1</GC>
+    <TAXOFFICE>Tax Office Kinondoni</TAXOFFICE>
+    <USERNAME>aadanmtd8490mhmsh</USERNAME>
+    <PASSWORD>M81J;KH99hasasas=</PASSWORD>
+    <TOKENPATH>vfdtoken</TOKENPATH>
+    <TAXCODES>
+      <CODEA>18</CODEA>
+      <CODEB>10</CODEB>
+      <CODEC>0</CODEC>
+      <CODED>0</CODED>
+    </TAXCODES>
+  </EFDMSRESP>
+  <EFDMSSIGNATURE>evT0Pvgdpix...</EFDMSSIGNATURE>
+</EFDMS>
+```
+**Notes:**
+- VRN can be `"NOT REGISTERED"` if taxpayer is not VAT registered
+- Tax codes are configurable per machine (CODEB can be 10, not always 0)
+- UIN format: `09VFD{TYPE}-{TIN}{SUPPLIER_TIN}{SERIAL}` (e.g. `09VFDWEBAPI-...`)
+- USERNAME and PASSWORD are auto-generated for token authentication
+- RECEIPTCODE is a random 6-char alphanumeric code
+- GC starts at the current global counter value
+
+### Receipt Acknowledgement (`POST /api/efdmsrctinfo`)
+```xml
+<?xml version="1.0"?>
+<EFDMS>
+  <RCTACK>
+    <RCTNUM>31281</RCTNUM>
+    <DATE>2026-04-29</DATE>
+    <TIME>05:16:26</TIME>
+    <ACKCODE>0</ACKCODE>
+    <ACKMSG>Success</ACKMSG>
+  </RCTACK>
+  <EFDMSSIGNATURE>...</EFDMSSIGNATURE>
+</EFDMS>
+```
+
+### Z-Report Acknowledgement (`POST /api/efdmszreport`)
+```xml
+<?xml version="1.0"?>
+<EFDMS>
+  <ZACK>
+    <ZNUMBER>20260424</ZNUMBER>
+    <DATE>2026-04-24</DATE>
+    <TIME>23:59:59</TIME>
+    <ACKCODE>0</ACKCODE>
+    <ACKMSG>Success</ACKMSG>
+  </ZACK>
+  <EFDMSSIGNATURE>...</EFDMSSIGNATURE>
+</EFDMS>
+```
+
+### Token Response (`POST /vfdtoken`)
+```json
+{
+  "access_token": "eyJhbGci...",
+  "token_type": "bearer",
+  "expires_in": 86399
+}
+```
+**Response Headers** (VFD Commands):
+```
+ACKCODE: 7
+ACKMSG: ACTIVATED
+```
+
+---
+
+## Error Codes
+
+### Registration Errors
+| ACKCODE | Status | Description |
+|---|---|---|
+| 0 | SUCCESS | Registration Successful |
+| 1 | FAIL | Invalid Signature |
+| 3 | FAIL | Invalid TIN |
+| 4 | FAIL | VFD Registration Approval required |
+| 5 | FAIL | Unhandled Exception |
+| 6 | FAIL | Invalid Serial or Serial not Registered |
+| 7 | FAIL | Invalid client header |
+| 8 | FAIL | Wrong Certificate used |
+
+### Receipt Errors
+| ACKCODE | Status | Description |
+|---|---|---|
+| 0 | SUCCESS | Success |
+| 1 | FAIL | Unhandled Exception |
+| 2 | FAIL | Invalid Signature |
+| 3 | FAIL | Failed to Queue |
+| 4 | FAIL | Invalid Routing Key Header |
+| 5 | FAIL | XSD Validation Failure |
+| 6 | FAIL | Invalid token Bearer |
+| 7 | FAIL | Missing Routing Key Header |
+| 8 | FAIL | Missing Cert-Serial Header |
+
+### VFD Commands (Token Response Headers)
+| ACKCODE | ACKMSG | Description |
+|---|---|---|
+| 7 | ACTIVATED | Device active, token granted |
+| 8 | Custom Message | Device BLOCKED with reason |
+| 18 | Re-Registration Required | RCTVCODE/VAT changed |
+
+---
+
+## Database Schema (Prisma)
+
+### Machine (admin-created VFD slot)
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary key |
+| taxpayerName | String | e.g. "JUMA HASSAN" |
+| tin | String | 9-digit TIN (no dashes) |
+| vrn | String? | VAT Registration Number or "NOT REGISTERED" |
+| mobile | String? | Phone number |
+| address | String? | Postal address |
+| street | String? | Street name |
+| city | String? | City |
+| country | String | Default "TANZANIA" |
+| taxRegion | String | e.g. "Kinondoni" |
+| taxOffice | String | e.g. "Tax Office Kinondoni" |
+| supplierName | String? | Supplier/consultant name |
+| supplierTin | String? | Supplier TIN |
+| vfdType | String | "VFDNormal" or "VFDProforma" |
+| serial | String (unique) | e.g. "10TZ151545" |
+| certKey | String | Hex serial from PFX certificate |
+| certPassword | String | Password for PFX file |
+| pfxFileData | Bytes? | Generated PFX binary |
+| taxCodeA | Int | Default 18 (Standard Rate) |
+| taxCodeB | Int | Default 0 (Special Rate, can be 10) |
+| taxCodeC | Int | Default 0 (Zero Rated) |
+| taxCodeD | Int | Default 0 (Special Relief) |
+| status | String | "READY", "REGISTERED", "BLOCKED" |
+
+### Registration (created when VFD sends POST /api/vfdregreq)
+| Field | Type | Description |
+|---|---|---|
+| regId | String (unique) | e.g. "TZ01225591" |
+| uin | String | e.g. "09VFDWEBAPI-..." |
+| receiptCode | String | e.g. "VP3E9L" |
+| username | String | Auto-generated for token auth |
+| password | String | Auto-generated for token auth |
+| gc | Int | Global counter |
+| dc | Int | Daily counter |
+| lastDcReset | DateTime | Last midnight reset |
+| commandCode | Int | VFD command (7=ACTIVATED, 8=BLOCKED, 18=RE-REG) |
+| commandMsg | String | Command message |
+
+### Token, Receipt, ZReport
+As previously defined — Receipt and ZReport store full `rawXml` as the complete `<EFDMS>...</EFDMS>` envelope including signature.
+
+---
+
+## Machine Provisioning Flow
+
+1. **Admin** creates Machine in dashboard (fills: taxpayerName, TIN, serial, region, etc.)
+2. **Backend** generates RSA key pair → X.509 certificate → PFX file with password
+3. **Admin** downloads PFX file + credentials text file, gives to VFD operator
+4. **VFD operator** configures VFD system with TIN, cert password, PFX file
+5. **VFD system** sends `POST /api/vfdregreq` → sandbox validates signature → creates Registration → returns signed XML ack
+6. **VFD system** requests token → posts receipts/Z-reports → all stored in database
+
+---
+
+## Backend Endpoints
+
+| Endpoint | Method | Content-Type | Description |
+|---|---|---|---|
+| `POST /api/vfdregreq` | POST | application/xml | VFD Registration |
+| `POST /vfdtoken` | POST | x-www-form-urlencoded | Token request |
+| `POST /api/efdmsrctinfo` | POST | application/xml | Receipt/Invoice posting |
+| `POST /api/efdmszreport` | POST | application/xml | Z-Report posting |
+| `GET /efdmsRctVerify/:code` | GET | — | Receipt verification |
+| `GET/POST /admin/*` | — | application/json | Admin API for dashboard |
+
+---
+
+## Frontend Dashboard Pages
+
+| Page | Features |
+|---|---|
+| **Dashboard Home** | Stats: total machines, active registrations, receipts today, Z-reports |
+| **Machines** | List, create, edit, download PFX/credentials, set command status |
+| **Machine Detail** | Cards layout matching reference: Basic Info, Credentials, Certificate, System Info, Access Token, Registration Status |
+| **Receipts** | Paginated table, search by TIN/date, click for full detail + raw XML viewer |
+| **Z-Reports** | Paginated table, daily totals, payment breakdowns |
+| **Verification** | Lookup receipt by RCTVNUM |
+
+---
+
+## Project Structure
+```
+SandBox/
+├── backend/           # Nest.js API
+│   ├── prisma/schema.prisma
+│   ├── src/
+│   │   ├── tra/       # TRA endpoint emulation
+│   │   ├── crypto/    # PFX generation, RSA signing/verification
+│   │   ├── admin/     # Admin REST API
+│   │   └── prisma/    # Prisma service
+│   └── certs/         # Generated PFX files
+├── frontend/          # Vite + React dashboard
+│   └── src/pages/
+└── *.pdf, *.pfx, *.txt  # Reference files
+```
+
+## Verification
+- Backend: `0.0.0.0:3000` (LAN accessible)
+- Frontend: `0.0.0.0:5173`
+- Full test: create machine → download PFX → VFD registers from another PC → posts receipts → view in dashboard

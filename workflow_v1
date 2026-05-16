@@ -1,0 +1,339 @@
+# TRA VFD Sandbox — Workflow Guide
+
+## Overview of All Workflows
+
+```mermaid
+graph LR
+    A[Admin Creates Machine] --> B[VFD Registers]
+    B --> C[VFD Gets Token]
+    C --> D[VFD Posts Receipts]
+    D --> E[VFD Posts Z-Report]
+    D --> F[Customer Verifies Receipt]
+    A --> G[Admin Controls VFD Commands]
+```
+
+---
+
+## Workflow 1: Machine Provisioning
+
+**Who**: Admin (you, in the dashboard)
+**When**: Before a new VFD system needs to be tested
+
+```mermaid
+sequenceDiagram
+    participant Admin as Admin Dashboard
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+    participant FS as File System
+
+    Admin->>API: POST /admin/machines<br/>{taxpayerName, tin, serial, region, taxCodes...}
+    API->>API: Generate 2048-bit RSA key pair
+    API->>API: Create X.509 certificate<br/>(subject: serial, issuer: TRA Sandbox CA)
+    API->>API: Package into PFX with auto-generated password
+    API->>API: Extract cert serial number (hex) → certKey
+    API->>DB: Save Machine record (with PFX binary, certKey, password)
+    API->>FS: Save PFX file to /certs/{serial}.pfx
+    API-->>Admin: Machine created ✅
+
+    Note over Admin: Admin downloads two files:
+
+    Admin->>API: GET /admin/machines/{id}/pfx
+    API-->>Admin: {serial}.pfx file
+
+    Admin->>API: GET /admin/machines/{id}/credentials
+    API-->>Admin: {serial}.txt file containing:<br/>TAXPAYER NAME, TIN, TAX REGION,<br/>SERIAL, CERT KEY, CERTIFICATE PASSWORD, STATUS
+```
+
+**The credentials text file** looks exactly like your `SOLANA.txt`:
+```
+TAXPAYER NAME:   SOLANA PHILBERT NYONI
+TAXPAYER TIN:    126-908-350
+TAX REGION:      MBEYA
+SERIAL:          10TZ151545
+CERT KEY:        1600003ACE86CC68B30AA7732B000500003ACE
+CERTIFICATE PASSWORD: ODzp7m8D
+STATUS:          READY
+```
+
+**What happens next**: Admin gives the PFX file + credentials to the VFD operator on the other PC.
+
+---
+
+## Workflow 2: VFD Registration
+
+**Who**: VFD billing system (on another PC)
+**When**: First-time setup, or when re-registration is required (ACKCODE 18)
+
+```mermaid
+sequenceDiagram
+    participant VFD as VFD System (Other PC)
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+
+    Note over VFD: VFD operator configures:<br/>- TIN from credentials file<br/>- Certificate password<br/>- Uploads PFX file<br/>- Points base URL to sandbox IP
+
+    VFD->>API: POST /api/vfdregreq<br/>Headers: Content-Type: Application/xml<br/>Cert-Serial: {base64 encoded cert serial}<br/>Client: webapi
+
+    Note over VFD,API: Request body:
+    Note over VFD: <?xml version="1.0"?><br/><EFDMS><br/>  <REGDATA><br/>    <TIN>126908350</TIN><br/>    <CERTKEY>10TZ151545</CERTKEY><br/>  </REGDATA><br/>  <EFDMSSIGNATURE>...</EFDMSSIGNATURE><br/></EFDMS>
+
+    API->>API: 1. Parse XML envelope
+    API->>API: 2. Extract <REGDATA> body
+    API->>API: 3. Decode Cert-Serial header
+    API->>DB: 4. Find Machine by TIN + CERTKEY(serial)
+    
+    alt Machine not found
+        API-->>VFD: ACKCODE=6 "Invalid Serial or Serial not Registered"
+    else Invalid signature
+        API->>API: 5. Load PFX from Machine record
+        API->>API: 6. Extract public key from PFX
+        API->>API: 7. Verify SHA1withRSA signature
+        API-->>VFD: ACKCODE=1 "Invalid Signature"
+    else Valid
+        API->>API: Generate regId (TZ01XXXXXXXXX)
+        API->>API: Generate UIN (09VFD{TYPE}-{TIN}{SUPPLIER_TIN}{SERIAL})
+        API->>API: Generate receiptCode (random 6-char)
+        API->>API: Generate username + password for token auth
+        API->>DB: Create Registration record
+        API->>DB: Update Machine status → "REGISTERED"
+        API->>API: Build <EFDMSRESP> XML
+        API->>API: Sign response with sandbox private key
+        API-->>VFD: ACKCODE=0 "Registration Successful"
+    end
+
+    Note over VFD: VFD saves all registration data:<br/>REGID, UIN, RECEIPTCODE,<br/>USERNAME, PASSWORD, GC, TAXCODES
+```
+
+**Validation checks performed:**
+1. `Client` header must be `webapi` → else ACKCODE=7
+2. `Cert-Serial` header must be present → else ACKCODE=8
+3. TIN must be exactly 9 digits → else ACKCODE=3
+4. Machine must exist with matching TIN + serial → else ACKCODE=6
+5. Digital signature must verify → else ACKCODE=1
+6. Machine status must be READY or REGISTERED → else ACKCODE=4
+
+---
+
+## Workflow 3: Token Request
+
+**Who**: VFD billing system
+**When**: Before posting receipts — every time the current token expires
+
+```mermaid
+sequenceDiagram
+    participant VFD as VFD System
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+
+    VFD->>API: POST /vfdtoken<br/>Content-Type: application/x-www-form-urlencoded<br/>Body: username={username}&password={password}&grant_type=password
+
+    API->>DB: Find Registration by username
+    
+    alt Invalid credentials
+        API-->>VFD: HTTP 401 Unauthorized
+    else Valid credentials
+        API->>API: Generate JWT-like access token
+        API->>DB: Save Token record with expiry (86400 seconds)
+        API->>DB: Check Registration commandCode
+        API-->>VFD: HTTP 200<br/>Headers:<br/>  ACKCODE: 7<br/>  ACKMSG: ACTIVATED<br/>Body: {"access_token":"eyJ...","token_type":"bearer","expires_in":86399}
+    end
+
+    alt Command is BLOCKED (code 8)
+        API-->>VFD: HTTP 200<br/>Headers:<br/>  ACKCODE: 8<br/>  ACKMSG: Device blocked by TRA<br/>Body: (no token granted)
+    end
+
+    alt Command is RE-REGISTER (code 18)
+        API-->>VFD: HTTP 200<br/>Headers:<br/>  ACKCODE: 18<br/>  ACKMSG: Re-Registration Required<br/>Body: (token granted, but VFD should re-register)
+    end
+
+    Note over VFD: VFD saves token locally.<br/>Before each receipt, check if expired.<br/>Only request new token when current expires.
+```
+
+---
+
+## Workflow 4: Receipt/Invoice Posting
+
+**Who**: VFD billing system
+**When**: After every sale/transaction
+
+```mermaid
+sequenceDiagram
+    participant VFD as VFD System
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+
+    Note over VFD: Sale occurs → VFD generates receipt<br/>Prints receipt for customer immediately<br/>(don't wait for TRA response)
+
+    VFD->>API: POST /api/efdmsrctinfo<br/>Headers:<br/>  Content-Type: Application/xml<br/>  Routing-Key: vfdrct<br/>  Cert-Serial: {base64}<br/>  Authorization: Bearer {token}
+
+    Note over VFD,API: Body: <?xml version="1.0"?><br/><EFDMS><RCT>..full receipt..</RCT><br/><EFDMSSIGNATURE>...</EFDMSSIGNATURE></EFDMS>
+
+    API->>API: 1. Validate Authorization header (Bearer token)
+    API->>API: 2. Validate Routing-Key = "vfdrct"
+    API->>API: 3. Validate Cert-Serial header present
+    API->>API: 4. Parse XML, extract <RCT> body
+    API->>API: 5. Verify SHA1withRSA signature
+    API->>API: 6. Validate receipt data (TIN, REGID, counters)
+    API->>DB: 7. Store Receipt with full rawXml
+    API->>DB: 8. Update Registration GC and DC counters
+    API->>API: 9. Build <RCTACK> response
+    API->>API: 10. Sign response
+    API-->>VFD: ACKCODE=0 "Success"
+
+    Note over VFD: VFD marks receipt as "sent".<br/>If ACKCODE ≠ 0, retry with SAME data<br/>(same RCTNUM, same DATE/TIME)
+```
+
+**Receipt validation checks:**
+1. `Authorization` header must contain valid, non-expired token → else ACKCODE=6
+2. `Routing-Key` must be `vfdrct` → else ACKCODE=4 (wrong) or 7 (missing)
+3. `Cert-Serial` must be present → else ACKCODE=8
+4. Signature must verify → else ACKCODE=2
+5. XML structure must match schema → else ACKCODE=5
+6. RCTNUM/GC must be unique → else ACKCODE=5
+
+**Retry rules** (from TRA spec):
+- If no response or ACKCODE ≠ 0: keep retrying with the **original** XML (same date, time, RCTNUM)
+- If ACKCODE = 0: never resend the same receipt
+- Send one transaction at a time, wait for response before sending next
+
+---
+
+## Workflow 5: Z-Report Posting
+
+**Who**: VFD billing system
+**When**: After close of business (after midnight, before next day's first sale)
+
+```mermaid
+sequenceDiagram
+    participant VFD as VFD System
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+
+    Note over VFD: End of day → VFD compiles Z-Report<br/>Summary of all sales for the day
+
+    VFD->>API: POST /api/efdmszreport<br/>Headers:<br/>  Content-Type: Application/xml<br/>  Routing-Key: vfdzreport<br/>  Cert-Serial: {base64}<br/>  Authorization: Bearer {token}
+
+    Note over VFD,API: Body: <?xml version="1.0"?><br/><EFDMS><ZREPORT>..full report..</ZREPORT><br/><EFDMSSIGNATURE>...</EFDMSSIGNATURE></EFDMS>
+
+    API->>API: Validate token, routing-key, signature
+    API->>API: Parse Z-Report data
+    API->>DB: Store ZReport with full rawXml
+    API->>API: Build <ZACK> response and sign
+    API-->>VFD: ACKCODE=0 "Success"
+```
+
+**Z-Report key fields:**
+- ZNUMBER = date in YYYYMMDD format (e.g. 20260429)
+- DAILYTOTALAMOUNT = sum of all sales for the day
+- GROSS = cumulative total from day one to present
+- TICKETSFISCAL = number of receipts sent to TRA
+- TICKETSNONFISCAL = number of voided/cancelled receipts
+
+---
+
+## Workflow 6: Receipt Verification
+
+**Who**: Customer or auditor
+**When**: To verify a receipt is authentic
+
+```mermaid
+sequenceDiagram
+    participant User as Customer/Auditor
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+
+    Note over User: Scans QR code or enters URL manually
+
+    User->>API: GET /efdmsRctVerify/F9103B31281_051626
+
+    API->>API: Parse RCTVNUM and TIME from URL
+    API->>DB: Find Receipt by rctvNum = "F9103B31281"
+    
+    alt Receipt found
+        API-->>User: HTML page showing receipt details<br/>(taxpayer, amount, items, date)
+    else Not found
+        API-->>User: HTML page: "Receipt not found"
+    end
+```
+
+**QR code format**: `{verificationURL}/{RCTVNUM}_{RCT_TIME}`
+- Example: `http://192.168.1.100:3000/efdmsRctVerify/F9103B31281_051626`
+
+---
+
+## Workflow 7: VFD Command Control
+
+**Who**: Admin (in the dashboard)
+**When**: To test how VFD handles different TRA commands
+
+```mermaid
+sequenceDiagram
+    participant Admin as Admin Dashboard
+    participant API as Sandbox Backend
+    participant DB as PostgreSQL
+    participant VFD as VFD System
+
+    Admin->>API: PATCH /admin/machines/{id}<br/>{commandCode: 8, commandMsg: "Blocked for audit"}
+    API->>DB: Update Registration commandCode=8, commandMsg
+
+    Note over VFD: Next time VFD requests token...
+
+    VFD->>API: POST /vfdtoken
+    API->>DB: Load Registration, check commandCode
+    API-->>VFD: Headers: ACKCODE=8, ACKMSG="Blocked for audit"<br/>(No token granted)
+
+    Note over VFD: VFD should stop operations<br/>and display block message
+
+    Admin->>API: PATCH /admin/machines/{id}<br/>{commandCode: 7, commandMsg: "ACTIVATED"}
+    API->>DB: Update Registration commandCode=7
+
+    Note over VFD: Next token request...
+    VFD->>API: POST /vfdtoken
+    API-->>VFD: ACKCODE=7, ACKMSG="ACTIVATED"<br/>+ valid token
+```
+
+**Command options:**
+| Code | Effect | VFD Behavior |
+|---|---|---|
+| 7 (ACTIVATED) | Normal operation | Token granted, VFD operates normally |
+| 8 (BLOCKED) | Block with message | No token, VFD stops and shows message |
+| 18 (RE-REGISTER) | Force re-registration | Token granted but VFD must re-register to get new RCTVCODE/VAT changes |
+
+---
+
+## End-to-End Example
+
+Here's a complete real-world testing scenario:
+
+```
+Day 1 - Setup:
+  1. Admin opens dashboard at http://localhost:5173
+  2. Creates machine: TIN=126908350, Serial=10TZ151545, Region=MBEYA
+  3. Downloads 10TZ151545.pfx and 10TZ151545.txt
+  4. Gives files to VFD operator on PC-2
+
+Day 1 - VFD Registration:
+  5. VFD operator configures system: base URL = http://192.168.1.100:3000
+  6. Uploads PFX, enters TIN and cert password
+  7. VFD sends registration request → gets REGID, USERNAME, PASSWORD, RECEIPTCODE
+  8. Admin sees registration appear in dashboard ✅
+
+Day 1 - Sales:
+  9. VFD requests token → gets access_token (valid 24h)
+  10. Customer buys "karanga" for 90,000 TZS
+  11. VFD prints receipt with QR code
+  12. VFD posts receipt to sandbox → ACKCODE=0 ✅
+  13. Admin sees receipt in dashboard with all details
+
+Day 1 - Close of Business:
+  14. VFD compiles Z-Report for 20260429
+  15. Posts Z-Report → ACKCODE=0 ✅
+  16. Admin sees Z-Report in dashboard
+
+Day 2 - Testing VFD Commands:
+  17. Admin sets machine command to BLOCKED (code 8)
+  18. VFD requests token → gets ACKCODE=8 "Blocked for audit"
+  19. VFD stops operations and displays message
+  20. Admin sets command back to ACTIVATED (code 7)
+  21. VFD requests token → gets ACKCODE=7, normal operations resume
+```
