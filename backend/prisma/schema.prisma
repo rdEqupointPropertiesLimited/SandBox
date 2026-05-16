@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A VFD machine provisioned by the admin. Contains the PFX certificate and credentials.
+model Machine {
+  id           String        @id @default(uuid())
+  taxpayerName String
+  tin          String
+  vrn          String?
+  mobile       String?
+  address      String?
+  street       String?
+  city         String?
+  country      String        @default("TANZANIA")
+  taxRegion    String
+  taxOffice    String
+  supplierName String?
+  supplierTin  String?
+  vfdType      String        @default("VFDNormal")
+  serial       String        @unique
+  certKey      String
+  certPassword String
+  pfxFileData  Bytes?
+  taxCodeA     Int           @default(18)
+  taxCodeB     Int           @default(0)
+  taxCodeC     Int           @default(0)
+  taxCodeD     Int           @default(0)
+  status       String        @default("READY")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  receipts     Receipt[]
+  registration Registration?
+  tokens       Token[]
+  zReports     ZReport[]
+}
+
+/// Created when VFD system sends POST /api/vfdregreq
+model Registration {
+  id          String   @id @default(uuid())
+  machineId   String   @unique
+  regId       String   @unique
+  uin         String
+  receiptCode String
+  routingKey  String   @default("vfdrct")
+  username    String   @unique
+  password    String
+  tokenPath   String   @default("vfdtoken")
+  gc          Int      @default(0)
+  dc          Int      @default(0)
+  lastDcReset DateTime @default(now())
+  commandCode Int      @default(7)
+  commandMsg  String   @default("ACTIVATED")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  machine     Machine  @relation(fields: [machineId], references: [id])
+}
+
+/// Token issued to VFD system for authentication
+model Token {
+  id          String   @id @default(uuid())
+  machineId   String
+  accessToken String   @unique
+  expiresIn   Int      @default(86400)
+  createdAt   DateTime @default(now())
+  machine     Machine  @relation(fields: [machineId], references: [id])
+}
+
+/// Receipt/Invoice posted by VFD system
+model Receipt {
+  id           String   @id @default(uuid())
+  machineId    String
+  rctNum       Int
+  date         String
+  time         String
+  tin          String
+  regId        String
+  efdSerial    String
+  custIdType   String
+  custId       String?
+  custName     String?
+  mobileNum    String?
+  dc           Int
+  gc           Int
+  zNum         String
+  rctvNum      String
+  totalTaxExcl Float
+  totalTaxIncl Float
+  discount     Float    @default(0)
+  items        Json
+  payments     Json
+  vatTotals    Json
+  rawXml       String
+  ackCode      Int      @default(0)
+  ackMsg       String   @default("Success")
+  createdAt    DateTime @default(now())
+  status       String   @default("SUCCESS")
+  updatedAt    DateTime @default(now()) @updatedAt
+  machine      Machine  @relation(fields: [machineId], references: [id])
+}
+
+/// Z-Report posted by VFD system
+model ZReport {
+  id                          String   @id @default(uuid())
+  machineId                   String
+  date                        String
+  time                        String
+  zNumber                     String
+  dailyTotalAmount            Float    @default(0)
+  grossTotalAmountSinceDayOne Float    @default(0)
+  discounts                   Float    @default(0)
+  taxa_total                  Float    @default(0)
+  taxa_net_total              Float    @default(0)
+  taxb_total                  Float    @default(0)
+  taxb_net_total              Float    @default(0)
+  taxc_total                  Float    @default(0)
+  taxc_net_total              Float    @default(0)
+  taxd_total                  Float    @default(0)
+  taxd_net_total              Float    @default(0)
+  taxe_total                  Float    @default(0)
+  taxe_net_total              Float    @default(0)
+  total_cash_sales            Float    @default(0)
+  total_cheque_sales          Float    @default(0)
+  total_ccard_sales           Float    @default(0)
+  total_emoney_sales          Float    @default(0)
+  total_invoices_sales        Float    @default(0)
+  sent                        Float    @default(1)
+  payload                     String
+  message                     String?
+  vrn                         String?
+  tax_office                  String?
+  mobile                      String?
+  city                        String?
+  country                     String?
+  uin                         String?
+  serial_number               String?
+  tin                         String?
+  address                     String?
+  company_name                String?
+  ticketsFiscal               Int      @default(0)
+  ticketsNonFiscal            Int      @default(0)
+  ticketsVoid                 Int      @default(0)
+  ticketsVoidTotal            Float    @default(0)
+  vatTotals                   Json?
+  payments                    Json?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+  machine                     Machine  @relation(fields: [machineId], references: [id])
+}
+
+model StressTestConfig {
+  id             Int      @id @default(1)
+  apiUrl         String
+  companyId      String
+  machineId      String
+  token          String
+  batchSize      Int
+  delay          Int
+  updatedAt      DateTime @updatedAt
+  scenario       String   @default("single")
+  machineConfigs Json?
+}

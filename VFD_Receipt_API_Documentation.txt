@@ -1,0 +1,320 @@
+VFD RECEIPT API
+Integration Documentation
+ Version 1.0.0
+February 2026
+Tanzania Revenue Authority (TRA) Compliant
+
+
+
+
+
+
+Table of Contents
+
+
+
+
+
+
+
+1. Overview
+Purpose
+The VFD Receipt API enables third-party systems to issue Tax Authority compliant electronic receipts through registered Virtual Fiscal Devices (VFD). This API provides seamless integration with Tanzania Revenue Authority (TRA) systems for real-time receipt submission and verification.
+Key Features
+Issue tax-compliant receipts with automatic VAT calculation
+Support for multiple payment methods (Cash, Card, Mobile Money, Invoice)
+Customer information capture and validation
+Receipt verification codes for authenticity
+Real-time TRA integration and submission
+API Version Information
+
+
+
+
+
+
+
+2. Authentication
+Authentication Method
+The API uses Bearer Token Authentication (OAuth 2.0 Personal Access Token). All API requests must include a valid authentication token in the Authorization header.
+Obtaining Access Token
+Endpoint: POST /api/login
+Access token will be provided by supplier , that will be used until yearly subscription 
+Using the Token
+Include the token in all API requests:
+Authorization: Bearer 1|eyJ0eXAiOiJKV1QiLCJhbGc...
+
+
+Token Lifecycle
+
+
+
+
+
+
+
+3. Base URL & Environments
+API Endpoints
+
+4. API Endpoints
+4.1 Issue Receipt
+Endpoint: POST /api/receipts
+Description: Creates a new tax-compliant receipt and submits it to TRA.
+Required Headers:
+Authorization: Bearer {token}
+Content-Type: application/json
+Accept: application/json
+Request Parameters
+
+NOTE:: company id and machine id will be provided by VFD supplier 
+
+
+
+
+
+
+
+
+ API Payload 
+example
+
+
+
+
+
+If company id and machine id missing 
+
+
+
+
+
+
+
+
+
+API RESPONSE
+{
+    "success": true,
+    "receipt": {
+        "id": 241,
+        "receipt_no": 27701,
+        "z_number": "20260215",
+        "receipt_code": "F9103B",
+        "receipt_date": "2026-02-15T00:00:00.000000Z",
+        "receipt_time": "2026-02-15T19:41:23.000000Z",
+        "verification_code": "F9103B27701",
+        "discount": 0,
+        "total_excl_tax": "1271186.44",
+        "total_incl_tax": "1500000.00",
+        "VAT_A_NETTAMOUNT": "1271186.44",
+        "VAT_A_TAXAMOUNT": "228813.56",
+        "VAT_B_NETTAMOUNT": "0.00",
+        "VAT_B_TAXAMOUNT": "0.00",
+        "VAT_C_NETTAMOUNT": "0.00",
+        "VAT_C_TAXAMOUNT": "0.00",
+        "VAT_D_NETTAMOUNT": "0.00",
+        "VAT_D_TAXAMOUNT": "0.00",
+        "VAT_E_NETTAMOUNT": "0.00",
+        "VAT_E_TAXAMOUNT": null,
+        "CASH": "1500000.00",
+        "CHEQUE": "0.00",
+        "CCARD": "0.00",
+        "EMONEY": "0.00",
+        "INVOICE": "0.00",
+        "payment_type": "1"
+    },
+    "products": [
+        {
+            "description": "Laptop HP ProBook",
+            "quantity": 1,
+            "tax_group": "1",
+            "amount": "1500000.00"
+        }
+    ],
+
+
+
+
+
+
+
+
+
+    "company": {
+        "id": 142,
+        "name": "GMTECH CONSULT LIMITED  ",
+        "address": "77960",
+        "mobile": "255684983533",
+        "tax_office": "Tax Office Tegeta",
+        "tin": "138922421",
+        "vrn": "40040352Z",
+        "serial_number": "10TZ101335"
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+5. Code Values Reference
+Payment Type Codes
+
+Tax Group Codes
+
+
+
+
+6. Error Handling
+Error Response Format
+All errors follow this consistent structure:
+{
+  "success": false,
+  "message": "Error description",
+  "details": "Detailed error information"
+}
+HTTP Status Codes
+
+
+
+7. Security Requirements
+7.1 HTTPS Only
+All API requests MUST use HTTPS. HTTP requests will be rejected.
+7.2 Token Security
+DO:
+Store tokens securely (server-side or encrypted storage)
+Use environment variables for tokens
+Implement token refresh before expiration
+Revoke tokens when no longer needed
+DON'T:
+Expose tokens in client-side code
+Store tokens in cookies without Http Only flag
+Share tokens between environments
+Log tokens in plain text
+
+
+
+8. Integration Rules
+Rule 1: Request Validation
+ALWAYS validate request data before sending to the API. Implement client-side validation to catch errors early and reduce unnecessary API calls.
+Rule 2: Error Handling
+ALWAYS implement proper error handling with try-catch blocks. Handle different error types appropriately (validation errors, authentication errors, network errors).
+Rule 3: Retry Logic
+IMPLEMENT exponential back off for retries. Do not retry on validation errors (422) or authentication errors (401, 403). Maximum 3 retry attempts recommended.
+Rule 4: Ide potency
+STORE receipt numbers to prevent duplicates. Implement ide potency keys for critical operations to avoid duplicate submissions.
+Rule 5: Logging
+LOG all API interactions for debugging and audit purposes. Never log sensitive data like tokens or passwords. Include timestamps, request/response data, and error details.
+
+
+
+
+
+
+
+
+
+
+
+
+Rule 6: Data Validation Constraints
+
+
+
+9. Support & Contact Information
+Technical Support
+
+Reporting Issues
+When reporting issues, please include:
+Request payload (sanitized - remove sensitive data)
+Response received
+Timestamp of request
+Environment (test/production)
+Integration system details
+_______________________________________________
+Document Version: 1.0.0
+Last Updated: February 13, 2026
+© 2026 VFD Receipt System. All rights reserved.
+Property | Value
+Current Version | v1
+Release Date | February 2026
+Status | Production
+Property | Value
+Validity | 1 year
+Renewal | Will be provided after subscription
+Storage | Secure storage required (never expose in client-side code)
+Environment | URL
+Production | https://v1.equprovfd.co.tz/api/receipts
+Testing/Staging | https://v1.equprovfd.co.tz/api/receipts/test/receipts
+Parameter | Type | Required | Description
+company_id | integer | Yes | Company ID
+machine_id | integer | Yes | Machine ID
+payment_type | string | Yes | Payment method (1-5)
+products | array | Yes | Array of products (min: 1)
+customer_name | string | No | Customer full name
+customer_phone | string | No | Customer phone number
+discount | numeric | No | Discount amount (default: 0)
+{
+  "company_id": 140,
+  "machine_id": 158,
+  "customer_name": "peter michael",
+  "customer_vrn": null,
+  "customer_id": null,
+  "customer_id_type": "6",
+  "customer_phone": null,
+  "payment_type": "1",
+  "discount": 0,
+  "products": [
+    {
+      "description": "Laptop HP ProBook",
+      "amount": 1500000,
+      "quantity": 1,
+      "tax_group": "1"
+    }
+  ]
+}
+
+{
+    "message": "The selected company id is invalid. (and 1 more error)",
+    "errors": {
+        "company_id": [
+            "The selected company id is invalid."
+        ],
+        "machine_id": [
+            "The selected machine id is invalid."
+        ]
+    }
+}
+Code | Value | Description
+1 | CASH | Cash payment
+2 | CHEQUE | Cheque payment
+3 | CCARD | Credit/Debit Card payment
+4 | EMONEY | Mobile Money (M-Pesa, Tigo Pesa, etc.)
+5 | INVOICE | Credit/Invoice payment
+Code | Name | Rate | Description
+1 | A | 18% | Standard VAT rate (most goods/services)
+2 | B | Variable | Special rate B (as per TRA regulations)
+3 | C | Variable | Special rate C (as per TRA regulations)
+4 | D | 0% | Zero-rated (exports, certain foods)
+5 | E | 0% | Exempt (medical supplies, education)
+Code | Meaning | Description
+200 | OK | Request successful
+401 | Unauthorized | Missing or invalid authentication
+403 | Forbidden | Insufficient permissions
+422 | Unprocessable Entity | Validation errors
+429 | Too Many Requests | Rate limit exceeded
+500 | Internal Server Error | Server error
+Field | Constraint | Description
+amount | > 0 | Must be positive
+quantity | > 0 | Must be positive
+discount | >= 0 AND <= total | Cannot exceed total
+tax_group | 1-5 | Must be valid code
+description | <= 255 chars | Maximum length
+Email | support@equprovfd.co.tz
+Phone | +255 757988677
+Support Hours | Monday - Friday, 8:00 AM - 5:00 PM EAT

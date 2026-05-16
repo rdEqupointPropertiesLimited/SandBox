@@ -1,0 +1,37 @@
+# Dependency directories
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+
+# Build outputs
+dist/
+backend/dist/
+frontend/dist/
+
+# Environment variables
+.env
+backend/.env
+frontend/.env
+
+# Sensitive files
+*.pfx
+SOLANA.txt
+*.pdf
+*.jpeg
+*.docx
+receiptController.txt
+receiptService.txt
+zreportController.txt
+zreportService.txt
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Gemini/Antigravity artifacts
+.gemini/
+scratch/
+implementation_plan_v1
+walkthrough_Stress Test
+walkthrough_v1
+workflow_v1
