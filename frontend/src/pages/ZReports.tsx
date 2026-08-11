@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { BarChart3, Search, Filter, Globe, Calendar } from 'lucide-react';
+import { BarChart3, Search, Filter, Calendar } from 'lucide-react';
 import { fiscalApi } from '../api';
 
 const pageVariants: any = {

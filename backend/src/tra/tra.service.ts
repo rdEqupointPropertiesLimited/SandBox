@@ -19,7 +19,7 @@ export class TraService {
   constructor(
     private prisma: PrismaService,
     private crypto: CryptoService,
-  ) {}
+  ) { }
 
   /**
    * Builds a signed EFDMS XML response.
@@ -44,7 +44,7 @@ ${bodyXml}
   async onModuleInit() {
     // Warm up database connection
     console.log('🔥 Warming up Database connection...');
-    await this.prisma.machine.count().catch(() => {});
+    await this.prisma.machine.count().catch(() => { });
     console.log('✅ Database is warm and ready.');
   }
 
@@ -81,13 +81,13 @@ ${bodyXml}
       if (/^[0-9A-F]+$/i.test(serialValue) && serialValue.length > 10) {
         try {
           serial = Buffer.from(serialValue, 'hex').toString('utf8');
-        } catch {}
+        } catch { }
       }
 
       const tin = regData.TIN.toString();
       const machine = await this.prisma.machine.findFirst({
-        where: { 
-          serial: { contains: serial } 
+        where: {
+          serial: { contains: serial }
         },
         include: { registration: true },
       });
@@ -107,7 +107,7 @@ ${bodyXml}
 
       console.log(`🔐 [VFD] Verifying Signature for Serial [${machine.serial}]...`);
       const isSignatureValid = this.crypto.verifySignature(bodyXml, signature, machine.pfxFileData as any, machine.certPassword);
-      
+
       if (!isSignatureValid) {
         console.warn(`❌ [VFD] Registration Rejected: Invalid Signature for Serial [${machine.serial}]`);
         return this.buildSignedResponse('EFDMSRESP', { ACKCODE: 1, ACKMSG: 'Invalid Signature' });
@@ -126,7 +126,7 @@ ${bodyXml}
         // Use a Transaction to ensure Atomicity
         await this.prisma.$transaction(async (tx) => {
           console.log(`💾 [VFD] Atomic Transaction Start: Saving Registration for UIN [${uin}]`);
-          
+
           await tx.registration.upsert({
             where: { machineId: machine.id },
             update: { regId, uin, receiptCode, username, password, commandCode: 7, commandMsg: 'ACTIVATED' },
@@ -208,7 +208,7 @@ ${bodyXml}
     // Set headers for VFD Commands in multiple casings for compatibility
     const code = registration.commandCode.toString();
     const msg = registration.commandMsg;
-    
+
     res.set('ACKCODE', code);
     res.set('ACKMSG', msg);
     res.set('Ackcode', code);
@@ -220,12 +220,14 @@ ${bodyXml}
 
     // Continue with token logic, the VFD will read the headers and handle codes 8 or 18
 
-    // Check if a valid token already exists (less than 40 seconds old to be safe)
-    const fortySecondsAgo = new Date(Date.now() - 40 * 1000);
+    // Check if a valid token already exists (expires in more than 60 seconds to be safe)
+    const tokenLifetimeMs = 86399 * 1000;
+    const safetyBufferMs = 60 * 1000;
+    const reuseThreshold = new Date(Date.now() - (tokenLifetimeMs - safetyBufferMs));
     const existingToken = await this.prisma.token.findFirst({
       where: {
         machineId: registration.machineId,
-        createdAt: { gte: fortySecondsAgo },
+        createdAt: { gte: reuseThreshold },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -235,7 +237,7 @@ ${bodyXml}
       return res.json({
         access_token: existingToken.accessToken,
         token_type: 'bearer',
-        expires_in: Math.floor((existingToken.createdAt.getTime() + 60 * 1000 - Date.now()) / 1000),
+        expires_in: Math.floor((existingToken.createdAt.getTime() + tokenLifetimeMs - Date.now()) / 1000),
       });
     }
 
@@ -249,18 +251,18 @@ ${bodyXml}
     });
 
     const iat = Math.floor(Date.now() / 1000);
-    const exp = iat + 60; // 60 Seconds Expiry
+    const exp = iat + 86399; // 24 Hours Expiry (86399 seconds)
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64').replace(/=/g, '');
     const payload = Buffer.from(JSON.stringify({ iat: iat, exp: exp, sub: registration.machine.serial })).toString('base64').replace(/=/g, '');
     const signature = uuidv4().replace(/-/g, '').substring(0, 16);
-    
+
     const accessToken = `${header}.${payload}.${signature}`;
-    
+
     await this.prisma.token.create({
       data: {
         machineId: registration.machineId,
         accessToken,
-        expiresIn: 60,
+        expiresIn: 86399,
       },
     });
 
@@ -269,7 +271,7 @@ ${bodyXml}
     return res.json({
       access_token: accessToken,
       token_type: 'bearer',
-      expires_in: 60,
+      expires_in: 86399,
     });
   }
 
@@ -300,25 +302,25 @@ ${bodyXml}
       // STRICT MODE: Check if machine is BLOCKED or requires RE-REGISTRATION
       if (machine.registration?.commandCode === 8) {
         console.warn(`🛑 [RECEIPT] BLOCKED: Serial [${machine.serial}] attempted upload while status is Code 8`);
-        return this.buildSignedResponse('RCTACK', { 
-          RCTNUM: '0', 
-          DATE: '', 
-          TIME: '', 
-          ACKCODE: 8, 
-          ACKMSG: machine.registration.commandMsg || 'Device Blocked by TRA' 
+        return this.buildSignedResponse('RCTACK', {
+          RCTNUM: '0',
+          DATE: '',
+          TIME: '',
+          ACKCODE: 8,
+          ACKMSG: machine.registration.commandMsg || 'Device Blocked by TRA'
         });
       }
       if (machine.registration?.commandCode === 18) {
         console.warn(`🛑 [RECEIPT] RE-REG: Serial [${machine.serial}] attempted upload while status is Code 18`);
-        return this.buildSignedResponse('RCTACK', { 
-          RCTNUM: '0', 
-          DATE: '', 
-          TIME: '', 
-          ACKCODE: 18, 
-          ACKMSG: 'Re-Registration Required' 
+        return this.buildSignedResponse('RCTACK', {
+          RCTNUM: '0',
+          DATE: '',
+          TIME: '',
+          ACKCODE: 18,
+          ACKMSG: 'Re-Registration Required'
         });
       }
-      
+
       const jsonObj = this.parser.parse(xmlString);
       const rct = jsonObj.EFDMS?.RCT;
 
@@ -506,26 +508,26 @@ ${bodyXml}
           date: String(zReport.DATE || ''),
           time: String(zReport.TIME || ''),
           zNumber: String(zReport.ZNUMBER || '0'),
-          
+
           dailyTotalAmount: parseFloat(zReport.DAILYTOTALAMOUNT || 0),
           grossTotalAmountSinceDayOne: parseFloat(zReport.GROSS || 0),
           discounts: parseFloat(zReport.DISCOUNTS || 0),
-          
+
           taxa_total: parseFloat(vatMap.A?.TAXAMOUNT || 0),
           taxa_net_total: parseFloat(vatMap.A?.NETAMOUNT || 0),
           taxb_total: parseFloat(vatMap.B?.TAXAMOUNT || 0),
           taxb_net_total: parseFloat(vatMap.B?.NETAMOUNT || 0),
-          
+
           total_cash_sales: pmtMap.CASH || 0,
           total_cheque_sales: pmtMap.CHEQUE || 0,
           total_ccard_sales: pmtMap.CCARD || 0,
           total_emoney_sales: pmtMap.EMONEY || 0,
           total_invoices_sales: pmtMap.INVOICE || 0,
-          
+
           sent: 1,
           payload: xmlString,
           message: 'SUCCESS',
-          
+
           vrn: machine.vrn,
           tax_office: machine.taxOffice,
           mobile: machine.mobile,
@@ -598,7 +600,7 @@ ${bodyXml}
 
   async verifyReceipt(code: string) {
     if (!code) return 'Invalid verification request. Missing code.';
-    
+
     // code is usually RCTVNUM_TIME or just RCTVNUM
     const [rctvNum] = code.split('_');
     const receipt = await this.prisma.receipt.findFirst({

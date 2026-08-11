@@ -8,7 +8,7 @@ export class AdminService {
   constructor(
     private prisma: PrismaService,
     private crypto: CryptoService,
-  ) {}
+  ) { }
 
   async createMachine(data: any) {
     // 1. Generate Serial Number if not provided (Format: 10TZ + 6 digits)
@@ -16,7 +16,7 @@ export class AdminService {
 
     // 2. Generate certificate password if not provided
     const certPassword = data.certPassword || uuidv4().split('-')[0];
-    
+
     // 3. Generate PFX and CertKey
     const { pfx, certKey } = this.crypto.generatePfx(serial, certPassword);
 
@@ -144,7 +144,7 @@ export class AdminService {
   async getMachine(id: string) {
     const machine = await this.prisma.machine.findUnique({
       where: { id },
-      include: { 
+      include: {
         registration: true,
         tokens: { take: 1, orderBy: { createdAt: 'desc' } },
         receipts: { take: 5, orderBy: { createdAt: 'desc' } },
@@ -172,7 +172,7 @@ export class AdminService {
   }
 
   async getCredentials(id: string) {
-    const machine = await this.prisma.machine.findUnique({ 
+    const machine = await this.prisma.machine.findUnique({
       where: { id },
       include: { registration: true }
     });

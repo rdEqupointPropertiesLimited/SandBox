@@ -109,7 +109,7 @@ const StressTest: React.FC = () => {
       const t0 = Date.now();
       try {
         // Use the proxy-receipt endpoint to ensure we use the CURRENTly visible apiUrl
-        const res = await axios.post('http://localhost:8001/api/proxy-receipt', {
+        const res = await axios.post('http://localhost:8000/api/proxy-receipt', {
           target_url: apiUrl,
           company_id: parseInt(mc.companyId), machine_id: mc.machineId,
           customer_name: cust, customer_vrn: 'STRESS_TEST',

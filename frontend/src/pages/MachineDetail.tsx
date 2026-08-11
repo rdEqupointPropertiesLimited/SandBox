@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { machineApi } from '../api';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  ArrowLeft, 
-  Download, 
-  Info, 
-  Key, 
-  ShieldCheck, 
-  Activity, 
-  Zap, 
+import {
+  ArrowLeft,
+  Download,
+  Info,
+  Key,
+  ShieldCheck,
+  Activity,
+  Zap,
   Database,
   RefreshCcw,
   Globe,
@@ -143,7 +143,7 @@ const MachineDetail: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8 mb-4">
         <div className="flex items-center gap-6">
           <Link to="/machines">
-            <motion.div 
+            <motion.div
               whileHover={{ x: -5 }}
               className="w-12 h-12 bg-white border border-slate-100 rounded-xl flex items-center justify-center text-slate-400 hover:text-indigo-600 transition-all shadow-sm"
             >
@@ -157,7 +157,7 @@ const MachineDetail: React.FC = () => {
             </p>
           </div>
         </div>
-        
+
         <div className="flex items-center gap-4">
           <button onClick={loadMachine} className="btn-secondary py-2.5">
             <RefreshCcw size={18} />
@@ -180,17 +180,17 @@ const MachineDetail: React.FC = () => {
 
       {/* 6-Card Grid Layout Matching machine.jpeg */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        
+
         {/* Card 1: Basic Information */}
-        <DetailCard 
-          title="Basic Information" 
+        <DetailCard
+          title="Basic Information"
           icon={<Info className="text-indigo-600" size={18} />}
         >
           <div className="grid grid-cols-2 gap-y-8 gap-x-4">
             <DataField label="TIN" value={machine.tin} />
-            <DataFieldWithEdit 
-              label="VRN" 
-              value={machine.vrn || 'NOT REGISTERED'} 
+            <DataFieldWithEdit
+              label="VRN"
+              value={machine.vrn || 'NOT REGISTERED'}
               onEdit={(val: string) => updateMachineField('vrn', val)}
             />
             <DataField label="REGISTRATION ID" value={reg?.regId || 'N/A'} />
@@ -199,8 +199,8 @@ const MachineDetail: React.FC = () => {
         </DetailCard>
 
         {/* Card: Location Details */}
-        <DetailCard 
-          title="Location Details" 
+        <DetailCard
+          title="Location Details"
           icon={<Globe className="text-indigo-600" size={18} />}
         >
           <div className="grid grid-cols-2 gap-y-8 gap-x-4">
@@ -214,20 +214,20 @@ const MachineDetail: React.FC = () => {
         </DetailCard>
 
         {/* Card 2: Credentials */}
-        <DetailCard 
-          title="Credentials" 
+        <DetailCard
+          title="Credentials"
           icon={<Key className="text-indigo-600" size={18} />}
         >
           <div className="space-y-8">
-            <DataFieldWithAction 
-              label="USERNAME" 
-              value={reg?.username || 'Not Registered'} 
+            <DataFieldWithAction
+              label="USERNAME"
+              value={reg?.username || 'Not Registered'}
               onAction={() => copyToClipboard(reg?.username, 'user')}
               actionLabel={copiedField === 'user' ? 'Copied' : 'Copy'}
             />
-            <DataFieldWithAction 
-              label="PASSWORD" 
-              value={reg?.password ? '••••••••' : 'Not Registered'} 
+            <DataFieldWithAction
+              label="PASSWORD"
+              value={reg?.password ? '••••••••' : 'Not Registered'}
               onAction={() => copyToClipboard(reg?.password, 'pass')}
               actionLabel={copiedField === 'pass' ? 'Copied' : 'Copy'}
             />
@@ -235,15 +235,15 @@ const MachineDetail: React.FC = () => {
         </DetailCard>
 
         {/* Card 3: Certificate */}
-        <DetailCard 
-          title="Certificate" 
+        <DetailCard
+          title="Certificate"
           icon={<ShieldCheck className="text-indigo-600" size={18} />}
         >
           <div className="space-y-8">
             <DataField label="CERTIFICATE FILE" value={`${machine.serial}.pfx`} />
-            <DataFieldWithAction 
-              label="CERTIFICATE KEY" 
-              value={machine.serial} 
+            <DataFieldWithAction
+              label="CERTIFICATE KEY"
+              value={machine.serial}
               onAction={() => copyToClipboard(machine.serial, 'key')}
               actionLabel={copiedField === 'key' ? 'Copied' : 'Copy'}
             />
@@ -251,8 +251,8 @@ const MachineDetail: React.FC = () => {
         </DetailCard>
 
         {/* Card 4: System Information */}
-        <DetailCard 
-          title="System Information" 
+        <DetailCard
+          title="System Information"
           icon={<Database className="text-indigo-600" size={18} />}
         >
           <div className="grid grid-cols-2 gap-y-8 gap-x-4">
@@ -266,11 +266,11 @@ const MachineDetail: React.FC = () => {
         </DetailCard>
 
         {/* Card 5: Access Token */}
-        <DetailCard 
-          title="Access Token" 
+        <DetailCard
+          title="Access Token"
           icon={<Fingerprint className="text-indigo-600" size={18} />}
           headerAction={
-            <button 
+            <button
               onClick={handleRefreshToken}
               className="px-4 py-1.5 border border-indigo-600 text-indigo-600 rounded-full text-xs font-bold hover:bg-indigo-50 transition-all active:scale-95"
             >
@@ -279,31 +279,30 @@ const MachineDetail: React.FC = () => {
           }
         >
           <div className="space-y-8">
-            <DataFieldWithAction 
-              label="TOKEN" 
-              value={latestToken ? `${latestToken.accessToken.substring(0, 32)}...` : 'No Active Token'} 
+            <DataFieldWithAction
+              label="TOKEN"
+              value={latestToken ? `${latestToken.accessToken.substring(0, 32)}...` : 'No Active Token'}
               onAction={() => latestToken && copyToClipboard(latestToken.accessToken, 'token')}
               actionLabel={copiedField === 'token' ? 'Copied' : 'Copy'}
             />
             <div className="grid grid-cols-2 gap-4 pt-2">
               <DataField label="REQUESTED" value={latestToken ? new Date(latestToken.createdAt).toLocaleString() : '-'} />
-              <DataField label="EXPIRES IN" value={latestToken ? '60 seconds' : '-'} />
+              <DataField label="EXPIRES IN" value={latestToken ? (latestToken.expiresIn >= 86399 ? '24 hours' : `${latestToken.expiresIn} seconds`) : '-'} />
             </div>
           </div>
         </DetailCard>
 
         {/* Card 6: Registration Status */}
-        <DetailCard 
-          title="Registration Status" 
+        <DetailCard
+          title="Registration Status"
           icon={<Activity className="text-indigo-600" size={18} />}
         >
           <div className="grid grid-cols-2 gap-y-8 gap-x-4">
             <div className="col-span-full">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">COMMAND STATUS</p>
               <div className="flex items-center gap-3">
-                <span className={`px-3 py-1 rounded-md font-black text-[10px] uppercase tracking-wider ${
-                  reg?.commandCode === 7 ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
-                }`}>
+                <span className={`px-3 py-1 rounded-md font-black text-[10px] uppercase tracking-wider ${reg?.commandCode === 7 ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+                  }`}>
                   {reg?.commandMsg || 'ACTIVATED'}
                 </span>
                 <span className="text-xs font-bold text-slate-400">Code: {reg?.commandCode || 7}</span>
@@ -342,14 +341,13 @@ const MachineDetail: React.FC = () => {
                     <p className="text-[10px] font-bold text-slate-400 font-mono mt-1">{t.accessToken.substring(0, 16)}...</p>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                      i === 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'
-                    }`}>
+                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${i === 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'
+                      }`}>
                       {i === 0 ? 'Active' : 'Expired'}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right font-black text-xs text-slate-400">
-                    60s
+                    {t.expiresIn ? (t.expiresIn >= 86399 ? '24h' : `${t.expiresIn}s`) : '60s'}
                   </td>
                 </tr>
               ))}
@@ -372,24 +370,24 @@ const MachineDetail: React.FC = () => {
           Node Command Overrides
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <OverrideButton 
-            active={reg?.commandCode === 7} 
+          <OverrideButton
+            active={reg?.commandCode === 7}
             onClick={() => setCommand(7, 'ACTIVATED')}
             label="Activate Node"
             sub="Set status to Code: 7"
             color="emerald"
             icon={<ShieldCheck />}
           />
-          <OverrideButton 
-            active={reg?.commandCode === 8} 
+          <OverrideButton
+            active={reg?.commandCode === 8}
             onClick={() => setCommand(8, 'Device blocked by TRA')}
             label="Block Device"
             sub="Set status to Code: 8"
             color="rose"
             icon={<Lock />}
           />
-          <OverrideButton 
-            active={reg?.commandCode === 18} 
+          <OverrideButton
+            active={reg?.commandCode === 18}
             onClick={() => setCommand(18, 'Re-Registration Required')}
             label="Force Re-Reg"
             sub="Set status to Code: 18"
@@ -402,14 +400,14 @@ const MachineDetail: React.FC = () => {
       <AnimatePresence>
         {showDeleteModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowDeleteModal(false)}
               className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
             />
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -424,13 +422,13 @@ const MachineDetail: React.FC = () => {
                   Are you sure you want to permanently delete <strong className="text-slate-900">{machine.serial}</strong> and all its related records (receipts, z-reports, etc.)? This action cannot be undone.
                 </p>
                 <div className="mt-8 flex items-center gap-4">
-                  <button 
+                  <button
                     onClick={() => setShowDeleteModal(false)}
                     className="flex-1 btn-secondary py-3"
                   >
                     Cancel
                   </button>
-                  <button 
+                  <button
                     onClick={confirmDelete}
                     className="flex-1 btn-primary bg-rose-600 border-rose-600 hover:bg-rose-700 hover:border-rose-700 py-3 text-white"
                   >
@@ -461,9 +459,9 @@ const MachineDetail: React.FC = () => {
               </p>
               <p className="text-white font-bold text-lg">{toast.message}</p>
             </div>
-            
+
             {/* Progress line */}
-            <motion.div 
+            <motion.div
               initial={{ width: '100%' }}
               animate={{ width: '0%' }}
               transition={{ duration: 4, ease: "linear" }}
@@ -511,9 +509,9 @@ const DataFieldWithEdit = ({ label, value, onEdit }: any) => {
       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">{label}</p>
       {isEditing ? (
         <div className="flex items-center gap-2">
-          <input 
-            type="text" 
-            value={editValue} 
+          <input
+            type="text"
+            value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             className="text-sm font-bold text-slate-900 border-b-2 border-indigo-600 outline-none w-full bg-transparent pb-1"
             autoFocus
@@ -531,11 +529,11 @@ const DataFieldWithEdit = ({ label, value, onEdit }: any) => {
       ) : (
         <div className="flex items-center justify-between group h-8">
           <p className="text-sm font-bold text-slate-900 break-all">{value}</p>
-          <button 
+          <button
             onClick={() => {
               setEditValue(value === 'NOT REGISTERED' ? '' : value);
               setIsEditing(true);
-            }} 
+            }}
             className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-indigo-50 text-indigo-600 rounded-lg transition-all"
           >
             <Edit2 size={12} />
@@ -552,7 +550,7 @@ const DataFieldWithAction = ({ label, value, onAction, actionLabel }: any) => (
       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">{label}</p>
       <p className="text-sm font-bold text-slate-900">{value}</p>
     </div>
-    <button 
+    <button
       onClick={onAction}
       className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors uppercase tracking-widest"
     >
@@ -580,17 +578,15 @@ const OverrideButton = ({ active, onClick, label, sub, color, icon }: any) => {
   const colors = colorMap[color];
 
   return (
-    <button 
+    <button
       onClick={onClick}
-      className={`p-6 rounded-[2rem] border text-left transition-all ${
-        active 
-          ? colors.active 
+      className={`p-6 rounded-[2rem] border text-left transition-all ${active
+          ? colors.active
           : 'bg-white border-slate-100 hover:border-indigo-100'
-      }`}
+        }`}
     >
-      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${
-        active ? colors.icon : 'bg-slate-50 text-slate-300'
-      }`}>
+      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${active ? colors.icon : 'bg-slate-50 text-slate-300'
+        }`}>
         {React.cloneElement(icon, { size: 20 })}
       </div>
       <p className={`text-sm font-black uppercase tracking-widest ${active ? '' : 'text-slate-900'}`}>{label}</p>

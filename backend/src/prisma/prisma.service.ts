@@ -8,7 +8,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private _pool: Pool;
 
   constructor() {
-    const connectionString = process.env.DATABASE_URL!;
+    const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:Equ%402026@localhost:5432/tra_sandbox?schema=public';
     const url = new URL(connectionString);
     
     const pool = new Pool({

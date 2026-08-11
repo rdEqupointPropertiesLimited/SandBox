@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Receipt, Search, Filter, Globe, Download } from 'lucide-react';
 import { machineApi } from '../api';

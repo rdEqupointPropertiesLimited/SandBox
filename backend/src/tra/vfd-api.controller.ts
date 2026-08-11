@@ -6,7 +6,7 @@ import axios from 'axios';
 @ApiTags('VFD JSON API')
 @Controller('api')
 export class VfdApiController {
-  constructor(private vfdApiService: VfdApiService) {}
+  constructor(private vfdApiService: VfdApiService) { }
 
   @Post('login')
   @ApiOperation({ summary: 'Login to get VFD Bearer Token' })
@@ -57,8 +57,8 @@ export class VfdApiController {
     // In a real scenario, we'd validate the token here.
     // For the sandbox, we allow it if it exists or is the stress test bypass.
     if (!token && !payload.bypass_auth) {
-       // throw new UnauthorizedException('Missing Bearer Token');
-       // For now, let's be lenient as it's a sandbox
+      // throw new UnauthorizedException('Missing Bearer Token');
+      // For now, let's be lenient as it's a sandbox
     }
     return this.vfdApiService.issueReceipt(payload, token);
   }
@@ -89,7 +89,7 @@ export class VfdApiController {
   ) {
     const { target_url, ...payload } = body;
     const url = target_url || 'http://192.168.1.43/api/receipts';
-    
+
     const startTime = Date.now();
     console.log(`\n🚀 [STRESS TEST] Proxying to: ${url}`);
     console.log(`📦 Machine: ${payload.machine_id} | Company: ${payload.company_id}`);
@@ -100,9 +100,9 @@ export class VfdApiController {
           'Content-Type': 'application/json',
           ...(auth ? { Authorization: auth } : {}),
         },
-        timeout: 10000,
+        timeout: 120000,
       });
-      
+
       const duration = Date.now() - startTime;
       console.log(`✅ [STRESS TEST] Success! Status: ${res.status} | Latency: ${duration}ms`);
       return { proxied: true, status: res.status, data: res.data };
@@ -110,7 +110,7 @@ export class VfdApiController {
       const duration = Date.now() - startTime;
       const status = err.response?.status || HttpStatus.BAD_GATEWAY;
       console.error(`❌ [STRESS TEST] Failed! Status: ${status} | Error: ${err.message} | Latency: ${duration}ms`);
-      
+
       throw new HttpException(
         { proxied: true, error: err.message, details: err.response?.data },
         status,
